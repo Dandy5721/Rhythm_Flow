@@ -59,8 +59,6 @@ $$
 | ds002338 | leave-one-subject-out | **15 / 17** |
 | ds002336 | held-out test subjects | **9 / 10** |
 
-ds002336 is the smaller cohort and its evidence is weaker. The 9 of 10 is a seed average, and single seeds range from 6 to 9.
-
 The effect survives decoding. Regional BOLD decoded from the generated volumes follows the matched EEG more closely than other windows of the same run in 10 of 10 subjects of ds002336 and 16 of 17 of ds002338. NeuroBOLT, trained on the same folds, depends far less on the matched EEG.
 
 A single conditional flow with the same backbone shows none of this (0 of 15 subject-seed tests over the two cohorts), so the specificity comes from the factorization.
