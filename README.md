@@ -65,6 +65,13 @@ A single conditional flow with the same backbone shows none of this (0 of 15 sub
 
 On the Healthy Brain Network (1,152 subjects), RhythmFlow has the highest subject-generalization RSA-ROI and the lowest voxel error among the generators we compared.
 
+<p align="center">
+  <img src="assets/generation.png" width="100%" alt="Generated fMRI for an unseen HBN subject">
+</p>
+<p align="center"><sub>
+  Generated fMRI for an unseen HBN subject. <b>(a)</b> Target, RhythmFlow and a single-flow baseline, with the voxel-wise absolute error. <b>(b)</b> Region-by-region similarity, target in the upper and model in the lower triangle. <b>(c)</b> Subject-generalization RSA-ROI of all 92 development subjects.
+</sub></p>
+
 ## Installation
 
 ```bash
