@@ -1,0 +1,33 @@
+{
+  "dataset": "ds002336",
+  "fold": 0,
+  "tasks": [
+    "eegNF",
+    "eegfmriNF",
+    "fmriNF"
+  ],
+  "train_subjects": [
+    "sub-xp104",
+    "sub-xp105",
+    "sub-xp106",
+    "sub-xp107",
+    "sub-xp108",
+    "sub-xp109",
+    "sub-xp110"
+  ],
+  "validation_subjects": [
+    "sub-xp102",
+    "sub-xp103"
+  ],
+  "test_subjects": [
+    "sub-xp101"
+  ],
+  "alignment": {
+    "hrf_lag_tr": 3,
+    "tr_seconds": 2.0,
+    "eeg_sampling_hz": 200,
+    "eeg_window_samples": 6400,
+    "target_frames": 16,
+    "bold_frame_for_first_r128": 1
+  }
+}

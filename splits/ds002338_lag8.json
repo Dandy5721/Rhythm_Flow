@@ -1,0 +1,40 @@
+{
+  "dataset": "ds002338",
+  "seed": 2027,
+  "tasks": [
+    "MIpre",
+    "MIpost",
+    "1dNF"
+  ],
+  "train_subjects": [
+    "sub-xp203",
+    "sub-xp205",
+    "sub-xp207",
+    "sub-xp210",
+    "sub-xp211",
+    "sub-xp213",
+    "sub-xp217",
+    "sub-xp218",
+    "sub-xp219",
+    "sub-xp221",
+    "sub-xp222"
+  ],
+  "validation_subjects": [
+    "sub-xp201",
+    "sub-xp206",
+    "sub-xp216"
+  ],
+  "test_subjects": [
+    "sub-xp202",
+    "sub-xp204",
+    "sub-xp220"
+  ],
+  "alignment": {
+    "hrf_lag_tr": 8,
+    "tr_seconds": 1.0,
+    "eeg_sampling_hz": 200,
+    "eeg_window_samples": 3200,
+    "target_frames": 16,
+    "bold_frame_for_first_r128": 1
+  }
+}
