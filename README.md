@@ -1,43 +1,155 @@
+<div align="center">
+
 # RhythmFlow
 
-Code for *RhythmFlow: Bridging the Gap Between Functional Fluctuations and Neural Spikes Through Oscillatory Synchronization*, by Tingting Dan and Guorong Wu (University of North Carolina at Chapel Hill).
+### Bridging the Gap Between Functional Fluctuations and Neural Spikes Through Oscillatory Synchronization
 
-## Setup
+**Tingting Dan** &nbsp;·&nbsp; **Guorong Wu**
 
-```
+University of North Carolina at Chapel Hill
+
+[![Paper](https://img.shields.io/badge/paper-IEEE%20TMI%20(submitted)-1f6feb)](#citation)
+[![Python](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)](#installation)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.4-ee4c2c?logo=pytorch&logoColor=white)](#installation)
+
+[Overview](#overview) &nbsp;|&nbsp; [Results](#results) &nbsp;|&nbsp; [Installation](#installation) &nbsp;|&nbsp; [Data](#data) &nbsp;|&nbsp; [Training](#training) &nbsp;|&nbsp; [Evaluation](#evaluation) &nbsp;|&nbsp; [Citation](#citation)
+
+</div>
+
+<p align="center">
+  <img src="assets/overview.png" width="90%" alt="RhythmFlow overview">
+</p>
+<p align="center"><sub>
+  <b>(a)</b> RhythmFlow adds a static anatomy term, an EEG residual and an EEG-blind correction flow in the latent space of a frozen 3-D VAE.
+  <b>(b)</b> The VibeSync rhythm-gated encoder. <b>(c)</b> The VibeSync correction flow.
+</sub></p>
+
+## Overview
+
+RhythmFlow generates 4-D fMRI from EEG and structural MRI. A generator conditioned on both modalities is free to rely on anatomy alone, and its use of the recorded EEG is rarely measured. RhythmFlow is built so that this reliance can be measured directly on a trained model. It factorizes the fMRI latent into three additive terms with fixed roles,
+
+$$
+\widehat{\mathbf Z}_1 = \mathbf A(\mathbf M) + \mathbf D(\mathbf E) + \mathbf C_\theta,
+\qquad
+\mathrm{mean}_T(\mathbf D) = \mathrm{mean}_T(\mathbf C_\theta) = \mathbf 0 .
+$$
+
+| Term | Input | Role |
+| :-- | :-- | :-- |
+| $\mathbf A(\mathbf M)$ &nbsp; anatomy | sMRI only | time-invariant baseline, broadcast over the $T$ frames |
+| $\mathbf D(\mathbf E)$ &nbsp; EEG residual | EEG only | deterministic low-rank fluctuations driven by the VibeSync encoder |
+| $\mathbf C_\theta$ &nbsp; correction flow | neither | stochastic flow-matching correction |
+
+**VibeSync.** One oscillatory-synchronization mechanism drives both the EEG encoder and the correction flow. Oscillators on a learned electrode graph couple their phases, and a rhythm-gated spiking integrator turns them into zero-referenced EEG tokens. The encoder has only 0.08 M parameters, and its spiking units are active in 0.7% to 2.5% of unit-steps.
+
+**EEG-swap test.** Since $\mathbf D$ is the only term that sees the EEG, swapping the input EEG changes only $\mathbf D$. Under fixed noise, the test asks whether the matched EEG explains the observed fMRI better than time-shifted EEG of the same run and EEG of other subjects. A permutation test (5,000 permutations) compares the matched EEG with within-run, task-matched and window-matched nulls, with no retraining.
+
+## Results
+
+<p align="center">
+  <img src="assets/heldout.png" width="100%" alt="EEG specificity on held-out subjects">
+</p>
+<p align="center"><sub>
+  EEG specificity on held-out subjects of ds002338. <b>(a)</b> Leave-one-subject-out. <b>(b)</b> Five-fold subject cross-validation against cross-subject nulls. <b>(c)</b> Regional BOLD decoded from the generated fMRI, driven by other windows of the run (hollow) or by the matched EEG (filled).
+</sub></p>
+
+| Cohort | Protocol | Held-out subjects where matched EEG wins |
+| :-- | :-- | :--: |
+| ds002338 | five-fold subject cross-validation | **14 / 17** |
+| ds002338 | leave-one-subject-out | **15 / 17** |
+| ds002336 | held-out test subjects | **9 / 10** |
+
+- **The EEG reaches the decoded fMRI.** Regional BOLD decoded from the generated volumes follows the matched EEG more closely than other windows of the same run in 10 of 10 subjects of ds002336 and 16 of 17 of ds002338. NeuroBOLT, trained on the same folds, depends far less on the matched EEG.
+- **The factorization is what makes the model use EEG.** A single conditional flow with the same backbone shows no specificity on either cohort (0 of 15 subject-seed tests).
+- **It scales.** On 1,152 subjects of the Healthy Brain Network, RhythmFlow gives the highest subject-generalization RSA-ROI and the lowest voxel error of all compared generators.
+
+## Installation
+
+```bash
+git clone https://github.com/Dandy5721/Rhythm_Flow.git
+cd Rhythm_Flow
 pip install -r requirements.txt
 ```
 
-RhythmFlow works in the latent space of the pretrained 3-D VAE of the NEST benchmark. Set `NEST_ROOT` to a clone of that repository (`VAE_CHECKPOINT` can point to the VAE weights elsewhere). FSL is needed to register the sMRI of the simultaneous cohorts.
+The code was tested with Python 3.12 and PyTorch 2.4 on NVIDIA GPUs. Run all commands from the repository root.
+
+RhythmFlow works in the latent space of the pretrained 3-D VAE of the NEST benchmark. Set `NEST_ROOT` to a clone of that repository, or point `VAE_CHECKPOINT` to the VAE weights. [FSL](https://fsl.fmrib.ox.ac.uk/fsl/) is needed to register the sMRI of the simultaneous cohorts.
 
 ## Data
 
-- **HBN**: EEG from OpenNeuro ds005505-ds005510, ds005512 and ds005514-ds005516, and the HBN MRI in BIDS layout. `splits/hbn_cohort.json` gives the split (1021 train, 39 val, 92 dev).
-- **Simultaneous EEG-fMRI**: OpenNeuro ds002336 and ds002338. The splits and cross-validation folds are in `splits/`.
+| Dataset | Source | Subjects |
+| :-- | :-- | :-- |
+| Healthy Brain Network (HBN) | EEG: OpenNeuro ds005505 to ds005510, ds005512, ds005514 to ds005516. MRI: HBN in BIDS layout | 1,152 (1,021 train, 39 validation, 92 development) |
+| Simultaneous EEG-fMRI | OpenNeuro [ds002336](https://openneuro.org/datasets/ds002336) and [ds002338](https://openneuro.org/datasets/ds002338) | 10 and 17 |
 
-```
-python -m rhythm_flow.data.hbn_preprocess --eeg_root <hbn_eeg> --bids_root <hbn_bids> --out_dir <hbn_cache> --sources splits/hbn_sources.json
+The subject splits and cross-validation folds are in `splits/`. To build the latent caches:
+
+```bash
+# HBN
+python -m rhythm_flow.data.hbn_preprocess --eeg_root <hbn_eeg> --bids_root <hbn_bids> \
+    --out_dir <hbn_cache> --sources splits/hbn_sources.json
+
+# Simultaneous EEG-fMRI
 python -m rhythm_flow.data.simultaneous_targets --raw_root <openneuro> --out_dir <data_root>
 python -m rhythm_flow.data.simultaneous_align --dataset ds002336 --raw_root <openneuro> --data_root <data_root> --with_smri
+python -m rhythm_flow.data.simultaneous_align --dataset ds002338 --raw_root <openneuro> --data_root <data_root> --with_smri
 ```
-
-Run the last command again with `--dataset ds002338`.
 
 ## Training
 
-```
-python -m rhythm_flow.train.train_hbn --cache_dir <hbn_cache> --seed 0 --save_dir runs/hbn
-python -m rhythm_flow.train.train_simultaneous --cohort ds002336 --data_root <data_root> --save_dir runs/ds002336
+```bash
+# simultaneous EEG-fMRI (ds002336, ds002338, or multi for both)
+python -m rhythm_flow.train.train_simultaneous --cohort ds002336 --data_root <data_root> \
+    --save_dir runs/ds002336 --seed 2027
+
+# HBN
+python -m rhythm_flow.train.train_hbn --cache_dir <hbn_cache> --save_dir runs/hbn --seed 0
 ```
 
-The defaults are the settings of the paper, which averages three seeds. `--cohort` can also be `ds002338` or `multi`, and `--variant no_flow` or `--variant no_eeg` trains the ablations (evaluate `no_eeg` with `--checkpoint_rule val_loss`).
+The defaults are the settings of the paper, which averages three seeds. `--split splits/ds002338_cv_fold0.json` trains one cross-validation fold. `--variant` trains the ablations and baselines of the paper:
+
+| `--variant` | Model |
+| :-- | :-- |
+| `full` | RhythmFlow (default) |
+| `smri_only` | anatomy and correction flow, no EEG |
+| `conditional_flow` | single conditional flow with the same backbone |
+| `kuramoto`, `cnn`, `transformer` | other EEG encoders in place of VibeSync |
+| `no_rhythm_gate`, `no_zero_ref`, `no_stopgrad`, `no_encoder_coupling`, `no_leeg` | component ablations |
+| `learnable_hrf` | learnable hemodynamic response |
+
+`train_simultaneous` also runs under `torchrun` for multi-GPU training.
 
 ## Evaluation
 
-```
-python -m rhythm_flow.eval.evaluate_hbn --run_dir runs/hbn --cache_dir <hbn_cache> --output hbn.json
-python -m rhythm_flow.eval.evaluate_simultaneous --run_dir runs/ds002336 --dataset ds002336 --data_root <data_root> --output ds002336.json
-python -m rhythm_flow.eval.permutation --run_dir runs/ds002336 --dataset ds002336 --data_root <data_root> --output ds002336_perm.json
+```bash
+# generation metrics and EEG conditions (correct, shifted, cross-subject, ...)
+python -m rhythm_flow.eval.evaluate_simultaneous --run_dir runs/ds002336 --dataset ds002336 \
+    --data_root <data_root> --eval_split test --output results/ds002336.json
+
+# EEG-swap permutation test
+python -m rhythm_flow.eval.permutation --run_dir runs/ds002336 --dataset ds002336 \
+    --data_root <data_root> --eval_split test --output results/ds002336_perm.json
+
+# HBN generation (temporal, subject and joint generalization)
+python -m rhythm_flow.eval.evaluate_hbn --run_dir runs/hbn --cache_dir <hbn_cache> --output results/hbn.json
 ```
 
-Add `--eval_split test` to evaluate the held-out subjects of the simultaneous cohorts.
+`scripts/figures.sh` draws Figs. 2 to 4 of the paper from these results.
+
+## Citation
+
+If you find this work useful, please cite
+
+```bibtex
+@misc{dan2027rhythmflow,
+  title  = {{RhythmFlow}: Bridging the Gap Between Functional Fluctuations and Neural Spikes
+            Through Oscillatory Synchronization},
+  author = {Dan, Tingting and Wu, Guorong},
+  note   = {Manuscript submitted to IEEE Transactions on Medical Imaging},
+  year   = {2027}
+}
+```
+
+## Acknowledgments
+
+This work was supported by the National Institutes of Health (AG091653, AG068399, AG084375, AG101633) and the Foundation of Hope. We thank the authors of the NEST benchmark for the pretrained 3-D VAE, the authors of NeuroBOLT for their official implementation, and the Healthy Brain Network and OpenNeuro for sharing the data.
