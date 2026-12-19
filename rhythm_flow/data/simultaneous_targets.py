@@ -1,12 +1,4 @@
-"""fMRI latent targets of ds002336 / ds002338: 16-TR windows with a stride of 8 TR.
-
-    python -m rhythm_flow.data.simultaneous_targets --raw_root <openneuro> --out_dir <data_root>
-
-Every raw BOLD run with a raw EEG recording is min-max normalised over the whole run, cut into
-windows, resized to 80x80x48 and VAE-encoded frame by frame. A window is kept while the raw EEG
-(counted at 6000 samples per window) still covers its start. Output:
-<out_dir>/<dataset>/<dataset>_<sub>_task-<task>_run-<run>_win<NNN>.pt with key fmri_enc.
-"""
+"""fMRI latent targets of ds002336 / ds002338: 16-TR windows, stride 8 TR, run-wise min-max, 80x80x48, VAE."""
 
 import argparse
 import glob
@@ -56,7 +48,8 @@ def process_run(run, dataset, vae, device, out_dir):
     for index, start in enumerate(range(0, fmri.shape[-1] - T_WIN + 1, STRIDE)):
         if round(index * STRIDE * EEG_SAMPLES_PER_WINDOW / T_WIN) >= n_eeg:
             break
-        path = os.path.join(out_dir, f"{dataset}_{run['subject']}_task-{run['task']}_run-{run['run']}_win{index:03d}.pt")
+        name = f"{dataset}_{run['subject']}_task-{run['task']}_run-{run['run']}_win{index:03d}.pt"
+        path = os.path.join(out_dir, name)
         if not os.path.exists(path):
             torch.save({"fmri_enc": encode_window(vae, fmri, start, device)}, path)
         n += 1

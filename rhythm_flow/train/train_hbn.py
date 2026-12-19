@@ -1,10 +1,4 @@
-"""Train Rhythm Flow on HBN.
-
-    python -m rhythm_flow.train.train_hbn --cache_dir <hbn cache> --seed 0 --save_dir runs/hbn_seed0
-
-Checkpoints: ckpt_final.pth (last epoch), ckpt_best.pth (lowest validation loss) and
-ckpt_best_conditioning.pth (highest validation score gap).
-"""
+"""Train Rhythm Flow on HBN."""
 
 import argparse
 import json
@@ -76,7 +70,7 @@ def main():
     model = build_model(args, device, cohort="hbn")
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0=max(args.num_epochs // 4, 1))
-    scaler = torch.cuda.amp.GradScaler(enabled=device.type == "cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
     amp = device.type == "cuda"
 
     def save(name, epoch, extra=None):

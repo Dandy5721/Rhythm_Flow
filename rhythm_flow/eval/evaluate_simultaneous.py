@@ -1,12 +1,6 @@
 """Paired evaluation on a simultaneous cohort.
 
-    python -m rhythm_flow.eval.evaluate_simultaneous --run_dir runs/ds002336_full --dataset ds002336 \
-        --data_root <data_root> --output results/ds002336_full.json
-
-For every window and generation seed the correction C is integrated once from a noise tensor fixed
-by the seed and the window, and shared by all EEG conditions (correct, zero, within-run +16 TR,
-cross-subject), so conditions differ only through D. Predictions and targets are decoded with the
-VAE. Metrics are averaged over seeds, then windows, runs and subjects.
+C is integrated once per window and seed and shared by all EEG conditions.
 """
 
 import argparse
@@ -23,15 +17,14 @@ from torch.utils.data import DataLoader, Subset  # noqa: E402
 
 from rhythm_flow.checkpoints import add_checkpoint_arguments, resolve_checkpoint  # noqa: E402
 from rhythm_flow.data.simultaneous_dataset import SimultaneousDataset  # noqa: E402
-from rhythm_flow.metrics.benchmark import (brain_mask, compute_mse, compute_psnr, compute_rsa_roi,  # noqa: E402
-                                           compute_rsa_temporal, compute_ssim, roi_series)
+from rhythm_flow.metrics.benchmark import evaluate_volume  # noqa: E402
 from rhythm_flow.metrics.scores import latent_metrics  # noqa: E402
 from rhythm_flow.models.ops import residual_noise_like, temporal_center  # noqa: E402
 from rhythm_flow.models.rhythm_flow import load_model, paired_predictions  # noqa: E402
 from rhythm_flow.vae import decode_latents, load_vae  # noqa: E402
 
 SPLITS = Path(__file__).resolve().parents[2] / "splits"
-CONDITIONS = ("correct", "zero", "within_run_shifted", "cross_subject")
+CONDITIONS = ("correct", "zero", "within_run_shifted", "cross_subject", "reversed_tokens")
 ERROR_METRICS = {"voxel_mse", "latent_full_mse", "latent_residual_mse", "latent_delta_mse"}
 
 
@@ -65,20 +58,14 @@ def shared_noise(targets, keys, seed):
 def condition_features(model, batch, device):
     eeg = batch["eeg"].to(device)
     x = torch.cat((eeg, torch.zeros_like(eeg), batch["shifted_eeg"].to(device), batch["cross_eeg"].to(device)))
-    return model.encode_eeg(x).chunk(4, dim=0)
+    correct, zero, shifted, cross = model.encode_eeg(x).chunk(4, dim=0)
+    return correct, zero, shifted, cross, correct.flip(1)
 
 
 def voxel_metrics(prediction, target):
     """Per-window decoded metrics, prediction and target (B, H, W, D, T)."""
-    rows = []
-    for p, t in zip(prediction.numpy(), target.numpy()):
-        mask = brain_mask(t)
-        gt_ts, pred_ts = roi_series(t), roi_series(p)
-        rows.append({"voxel_mse": compute_mse(p, t, mask), "voxel_ssim": compute_ssim(p.transpose(3, 0, 1, 2),
-                     t.transpose(3, 0, 1, 2), mask), "voxel_psnr": compute_psnr(p, t, mask),
-                     "voxel_rsa_roi": compute_rsa_roi(gt_ts, pred_ts),
-                     "voxel_rsa_temporal": compute_rsa_temporal(gt_ts, pred_ts)})
-    return rows
+    return [{f"voxel_{k}": v for k, v in evaluate_volume(p, t).items()}
+            for p, t in zip(prediction.numpy(), target.numpy())]
 
 
 def average(rows, keys, metrics):
@@ -155,7 +142,7 @@ def main():
             target_voxels = decode_latents(vae, target, frame_batch=4)
             for seed in seeds:
                 noise = shared_noise(temporal_center(target), list(batch["source_key"]), seed)
-                predictions, _ = paired_predictions(model, features, anatomy, noise, args.n_steps)
+                predictions = paired_predictions(model, features, anatomy, noise, args.n_steps)
                 for condition, prediction in zip(CONDITIONS, predictions):
                     latent = latent_metrics(prediction, target)
                     voxel = voxel_metrics(decode_latents(vae, prediction, frame_batch=4), target_voxels)

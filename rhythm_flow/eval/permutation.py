@@ -1,13 +1,6 @@
 """Per-subject permutation test of EEG specificity.
 
-    python -m rhythm_flow.eval.permutation --run_dir runs/ds002336_full --dataset ds002336 \
-        --data_root <data_root> --generation_seed 17 --output results/perm_ds002336_full.json
-
-For each window, C is integrated once (shared noise as in evaluate_simultaneous) and rho =
-latent_delta_cosine of compose(A, P0(D + C)) is computed for the correct EEG, every other
-non-overlapping window of the same run (within-run null), up to --max_cross same-task windows of
-other subjects (cross-subject null) and a zero EEG. The statistic of a subject is its mean rho over
-windows; the null redraws one EEG per window from the pool; p = (1 + #{null >= observed}) / (1 + B).
+p = (1 + #{null >= observed}) / (1 + B).
 """
 
 import argparse
@@ -57,6 +50,10 @@ def subject_null(pools, n_permutations, rng):
     return null
 
 
+def column(rows, key):
+    return [r[key] for r in rows]
+
+
 def p_value(observed, null):
     return float((1 + np.sum(null >= observed)) / (1 + null.size))
 
@@ -68,9 +65,9 @@ def window_rhos(model, dataset, w, pools, args, device, eeg_cache):
         return eeg_cache[x.eeg_path]
 
     target = read(w.fmri_path, "fmri_enc").float()[None].to(device)
-    anatomy = model.predict_anatomy(read(dataset.aligned_dir / "smri" / f"{w.subject}.pt", "smri_enc").float()[None].to(device))
+    smri = read(dataset.aligned_dir / "smri" / f"{w.subject}.pt", "smri_enc").float()[None].to(device)
+    anatomy = model.predict_anatomy(smri)
     noise = shared_noise(temporal_center(target), [w.eeg_path.stem], args.generation_seed)
-    model.encode_eeg(eeg(w)[None].to(device))  # draws the same random phases as the original protocol
     c = integrate_correction(model, noise, args.n_steps)
     within, cross = pools
     eegs = [eeg(x) for x in [w] + within + cross]
@@ -79,8 +76,10 @@ def window_rhos(model, dataset, w, pools, args, device, eeg_cache):
     for start in range(0, len(eegs), args.chunk):
         d = model.predict_deterministic(model.encode_eeg(torch.stack(eegs[start:start + args.chunk]).to(device)))
         n = d.shape[0]
-        prediction = model.compose(anatomy.expand(n, *anatomy.shape[1:]), temporal_center(d + c.expand(n, *c.shape[1:])))
-        rhos += latent_metrics(prediction, target.expand(n, *target.shape[1:]))["latent_delta_cosine"].float().cpu().tolist()
+        residual = temporal_center(d + c.expand(n, *c.shape[1:]))
+        prediction = model.compose(anatomy.expand(n, *anatomy.shape[1:]), residual)
+        rho = latent_metrics(prediction, target.expand(n, *target.shape[1:]))["latent_delta_cosine"]
+        rhos += rho.float().cpu().tolist()
     return rhos
 
 
@@ -110,7 +109,8 @@ def main():
     with torch.inference_mode():
         for i, w in enumerate(dataset.records, 1):
             within = [x for x in by_run[w.run_key] if x.window != w.window]
-            cross = sorted((x for x in by_task[w.task] if x.subject != w.subject), key=lambda x: (x.subject, x.eeg_path.name))
+            cross = sorted((x for x in by_task[w.task] if x.subject != w.subject),
+                           key=lambda x: (x.subject, x.eeg_path.name))
             if len(cross) > args.max_cross:
                 start = stable_choice(f"{args.cross_seed}:{w.eeg_path.name}", len(cross))
                 step = max(1, len(cross) // args.max_cross)
@@ -150,11 +150,12 @@ def main():
         })
     summary = {
         "n_subjects": len(per_subject),
-        "subjects_positive_vs_within": sum(s["advantage_vs_within_null"] > 0 for s in per_subject),
-        "subjects_positive_vs_cross": sum(s["advantage_vs_cross_null"] > 0 for s in per_subject),
-        "mean_advantage_vs_within_null_x1e3": 1e3 * float(np.mean([s["advantage_vs_within_null"] for s in per_subject])),
-        "mean_advantage_vs_cross_null_x1e3": 1e3 * float(np.nanmean([s["advantage_vs_cross_null"] for s in per_subject])),
-        "mean_advantage_vs_shift_plus16tr_x1e3": 1e3 * float(np.mean([s["advantage_vs_shift_plus16tr"] for s in per_subject])),
+        "subjects_positive_vs_within": sum(v > 0 for v in column(per_subject, "advantage_vs_within_null")),
+        "subjects_positive_vs_cross": sum(v > 0 for v in column(per_subject, "advantage_vs_cross_null")),
+        "mean_advantage_vs_within_null_x1e3": 1e3 * float(np.mean(column(per_subject, "advantage_vs_within_null"))),
+        "mean_advantage_vs_cross_null_x1e3": 1e3 * float(np.nanmean(column(per_subject, "advantage_vs_cross_null"))),
+        "mean_advantage_vs_shift_plus16tr_x1e3":
+            1e3 * float(np.mean(column(per_subject, "advantage_vs_shift_plus16tr"))),
     }
     out = {"checkpoint": checkpoint, "checkpoint_epoch": ckpt.get("epoch"), "args": vars(args),
            "summary": summary, "per_subject": per_subject, "per_window": rows}

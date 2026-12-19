@@ -1,12 +1,4 @@
-"""Train Rhythm Flow on ds002336, ds002338 or both (multi).
-
-    python -m rhythm_flow.train.train_simultaneous --cohort ds002336 --variant full \
-        --data_root <data_root> --seed 2027 --save_dir runs/ds002336_full
-
-Single GPU, or torchrun --nproc_per_node=N for data parallel training.
-Checkpoints: ckpt_best_conditioning.pth (highest validation score gap), ckpt_best.pth
-(lowest validation loss) and ckpt_final.pth.
-"""
+"""Train Rhythm Flow on ds002336, ds002338 or both (multi); torchrun --nproc_per_node=N for data parallel."""
 
 import argparse
 import datetime
@@ -137,7 +129,8 @@ def main():
                if distributed else None)
     val_part = Subset(val_set, range(rank, len(val_set), world)) if distributed else val_set
     workers = dict(num_workers=args.num_workers, pin_memory=True, persistent_workers=args.num_workers > 0)
-    train_loader = DataLoader(train_set, args.batch_size, sampler=sampler, shuffle=sampler is None, drop_last=True, **workers)
+    train_loader = DataLoader(train_set, args.batch_size, sampler=sampler, shuffle=sampler is None, drop_last=True,
+                              **workers)
     val_loader = DataLoader(val_part, args.batch_size, shuffle=False, **workers)
 
     model = build_model(args, device)

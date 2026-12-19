@@ -1,12 +1,7 @@
 """Build the HBN latent cache, one <subject_id>.pt per subject.
 
-    python -m rhythm_flow.data.hbn_preprocess --eeg_root <HBN EEG> --bids_root <HBN BIDS> \
-        --out_dir <cache> --sources splits/hbn_sources.json
-
-EEG: resting-state EEGLAB file, 200 Hz, 0.3-75 Hz band-pass, 60 Hz notch, channels 0-127
-(Cz reference dropped), 30 s (tiled if shorter), global min-max to [-1, 1] times 100.
-MRI: canonical orientation, global min-max to [-1, 1], trilinear resize to 80x80x48, VAE-encoded.
-fMRI windows: TRs 0-15 (fmri_enc_0) and 16-31 (fmri_enc_16, or the last 16 TRs of a shorter run).
+EEG: 200 Hz, 0.3-75 Hz, 60 Hz notch, 128 ch, 30 s, min-max x100. MRI: min-max, 80x80x48, VAE.
+fMRI windows: TR 0-15 and 16-31.
 """
 
 import argparse

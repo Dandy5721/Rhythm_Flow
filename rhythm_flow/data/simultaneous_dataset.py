@@ -1,13 +1,4 @@
-"""Trigger-aligned EEG-fMRI windows of ds002336 / ds002338 with a subject split.
-
-<data_root>/<dataset>/<name>.pt                   fMRI latent target (simultaneous_targets.py)
-<data_root>/<dataset>_aligned/windows/<name>.pt   aligned EEG (simultaneous_align.py)
-<data_root>/<dataset>_aligned/smri/<subject>.pt   registered sMRI latent
-
-Controls of a window: the EEG 16 TR later in the same run (within-run) and the EEG of the same
-task, run and window of another subject of the split (cross-subject). Validation and test use
-only non-overlapping windows. Windows without both controls are dropped.
-"""
+"""Aligned EEG-fMRI windows of ds002336 / ds002338 with within-run (+16 TR) and cross-subject control EEG."""
 
 import hashlib
 import json
@@ -35,11 +26,6 @@ class Window:
 
 def read(path, key):
     return torch.load(path, map_location="cpu", weights_only=False)[key]
-
-
-def sidecar_lag(payload):
-    lag = payload.get("hrf_lag_tr")
-    return payload["trigger"]["alignment"]["hrf_lag_trs"] if lag is None else lag
 
 
 class SimultaneousDataset(Dataset):
@@ -88,7 +74,7 @@ class SimultaneousDataset(Dataset):
 
     def load_eeg(self, w):
         payload = torch.load(w.eeg_path, map_location="cpu", weights_only=False)
-        if sidecar_lag(payload) != self.hrf_lag_tr:
+        if payload["hrf_lag_tr"] != self.hrf_lag_tr:
             raise ValueError(f"{w.eeg_path} was aligned with a different HRF lag")
         eeg = payload["eeg"]
         if eeg.shape != (63, self.window_samples):
@@ -109,7 +95,3 @@ class SimultaneousDataset(Dataset):
             "smri_enc": read(self.aligned_dir / "smri" / f"{w.subject}.pt", "smri_enc").float(),
             "subject": w.subject, "task": w.task, "run": w.run, "window": w.window, "source_key": w.eeg_path.stem,
         }
-
-    @property
-    def subjects(self):
-        return sorted({w.subject for w in self.records})

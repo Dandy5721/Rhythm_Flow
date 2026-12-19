@@ -1,8 +1,4 @@
-"""Frozen 3-D VAE of the NEST benchmark (code and weights are not redistributed).
-
-Set NEST_ROOT to a clone of the benchmark repository. VAE_CHECKPOINT overrides the
-default weight file lib/latent_diffusion/parameters/vae_brats.pth.
-"""
+"""Frozen 3-D VAE of the NEST benchmark, loaded from NEST_ROOT (VAE_CHECKPOINT overrides the weights)."""
 
 import os
 import sys
@@ -18,14 +14,12 @@ def _import_benchmark():
     root = os.path.abspath(root)
     if root not in sys.path:
         sys.path.insert(0, root)
-    # Import only the VAE modules; the package __init__ pulls in an unrelated GAN loss.
-    for name in ("lib", "lib.latent_diffusion", "lib.utils"):
+    # Import only the VAE modules; the package __init__ pulls in unrelated training code.
+    for name in ("lib", "lib.latent_diffusion"):
         if name not in sys.modules:
             module = types.ModuleType(name)
             module.__path__ = [os.path.join(root, *name.split("."))]
             sys.modules[name] = module
-    for name in ("taming", "taming.modules", "taming.modules.losses"):
-        sys.modules.setdefault(name, types.ModuleType(name))
     return root
 
 
@@ -51,11 +45,7 @@ def encode_volume(vae, volume, device):
 
 @torch.no_grad()
 def decode_latents(vae, latents, frame_batch=None):
-    """(B, C, T, h, w, d) -> (B, H, W, D, T) on the CPU.
-
-    frame_batch=None decodes one time point of the whole batch per call (HBN evaluation),
-    otherwise frame_batch consecutive frames per call (simultaneous cohorts).
-    """
+    """(B, C, T, h, w, d) -> (B, H, W, D, T) on the CPU; frame_batch=None decodes one time point per call."""
     B, C, T = latents.shape[:3]
     if frame_batch is None:
         return torch.stack([vae.decode(latents[:, :, t])[:, 0] for t in range(T)], dim=-1).float().cpu()

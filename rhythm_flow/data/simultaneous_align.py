@@ -1,13 +1,7 @@
-"""R128-aligned EEG windows and registered sMRI latents for the fMRI targets of simultaneous_targets.py.
+"""R128-aligned EEG windows and registered sMRI latents of ds002336 / ds002338.
 
-    python -m rhythm_flow.data.simultaneous_align --dataset ds002336 --raw_root <openneuro> --data_root <data_root>
-
-EEG: the artifact-corrected BrainVision derivative (200 Hz, ECG dropped, 63 channels). The first R128
-volume trigger marks BOLD frame 1; the EEG window starts at the trigger of the target's first frame
-minus the HRF lag (3 TR) and lasts 16 TR. Windows with missing or irregular triggers are skipped.
-Each window is z-scored per channel and clipped to +-8 SD.
-sMRI (--with_smri, needs FSL): T1w rigidly registered (FLIRT, 6 dof) to the mean BOLD of a
-reference run, then normalised, resized and VAE-encoded like the HBN volumes.
+EEG: 63 ch, 200 Hz, 16 TR from the trigger of the first target frame minus the HRF lag, z-scored, clipped to +-8 SD.
+sMRI (--with_smri, FSL): T1w registered to the mean BOLD (FLIRT, 6 dof), then encoded like the HBN volumes.
 """
 
 import argparse
@@ -19,13 +13,13 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from rhythm_flow.data.mri import load_volume, resize
+from rhythm_flow.data.mri import T_WIN, load_volume, resize
+from rhythm_flow.data.simultaneous_targets import STRIDE, TR
 
 TASKS = {"ds002336": ("eegNF", "eegfmriNF", "fmriNF"), "ds002338": ("MIpre", "MIpost", "1dNF")}
-TR = {"ds002336": 2.0, "ds002338": 1.0}
 PREFIX = {"ds002336": "", "ds002338": "d_"}  # file name prefix of the EEG derivatives
 REFERENCE_TASK = {"ds002336": "eegfmriNF", "ds002338": "MIpre"}  # BOLD run used as registration target
-EEG_HZ, N_CHANNELS, T_WIN, STRIDE, FIRST_R128_FRAME, MAX_JITTER = 200, 64, 16, 8, 1, 5
+EEG_HZ, N_CHANNELS, FIRST_R128_FRAME, MAX_JITTER = 200, 64, 1, 5
 
 
 def read_header(vhdr):
@@ -109,34 +103,35 @@ def align_eeg(args, groups):
     out_dir.mkdir(parents=True, exist_ok=True)
     for (subject, task, run), targets in sorted(groups.items()):
         run_entity = "" if run == "1" else f"_run-{run}"
-        vhdr = args.raw_root / args.dataset / "derivatives" / subject / "eeg_pp" / f"{prefix}{subject}_task-{task}{run_entity}_eeg_pp.vhdr"
-        bold = args.raw_root / args.dataset / subject / "func" / f"{subject}_task-{task}{run_entity}_bold.nii.gz"
+        root = args.raw_root / args.dataset
+        vhdr = root / "derivatives" / subject / "eeg_pp" / f"{prefix}{subject}_task-{task}{run_entity}_eeg_pp.vhdr"
+        bold = root / subject / "func" / f"{subject}_task-{task}{run_entity}_bold.nii.gz"
         if not vhdr.is_file() or not bold.is_file():
             print(f"{subject} task-{task} run-{run}: no EEG derivative or BOLD, skipped")
             continue
         header = read_header(vhdr)
-        if int(header.get("NumberOfChannels", 0)) != N_CHANNELS or abs(1e6 / float(header["SamplingInterval"]) - EEG_HZ) > 1e-6:
+        sfreq = 1e6 / float(header["SamplingInterval"])
+        if int(header.get("NumberOfChannels", 0)) != N_CHANNELS or abs(sfreq - EEG_HZ) > 1e-6:
             print(f"{subject} task-{task} run-{run}: unexpected EEG header, skipped")
             continue
         positions = r128_positions(vhdr.parent / header["MarkerFile"])
         n_bold, n_eeg = nib.load(str(bold)).shape[-1], int(header.get("DataPoints", 0)) or float("inf")
-        todo = []
+        pending = []
         for window, name in sorted(targets):
             start = eeg_start(window, positions, n_bold, n_eeg, tr, args.hrf_lag_tr)
             if start is not None and (args.overwrite or not (out_dir / name).exists()):
-                todo.append((window, name, start))
-        if not todo:
+                pending.append((window, name, start))
+        if not pending:
             continue
         eeg = load_eeg(vhdr)
         samples = int(round(T_WIN * tr * EEG_HZ))
-        for window, name, start in todo:
+        for window, name, start in pending:
             x = eeg[:, start:start + samples]
             if x.shape[1] != samples or not np.isfinite(x).all():
                 continue
-            torch.save({"eeg": torch.from_numpy(zscore(x)).to(torch.float16), "eeg_start_sample": start,
-                        "bold_start_frame": window * STRIDE, "r128_anchor_sample": positions[0],
-                        "hrf_lag_tr": args.hrf_lag_tr}, out_dir / name)
-        print(f"{subject} task-{task} run-{run}: {len(todo)} windows")
+            payload = {"eeg": torch.from_numpy(zscore(x)).to(torch.float16), "hrf_lag_tr": args.hrf_lag_tr}
+            torch.save(payload, out_dir / name)
+        print(f"{subject} task-{task} run-{run}: {len(pending)} windows")
 
 
 def register_smri(args, subjects):
@@ -170,7 +165,7 @@ def register_smri(args, subjects):
             continue
         out.parent.mkdir(parents=True, exist_ok=True)
         latent = encode_volume(vae, resize(load_volume(registered).squeeze(-1)), device)
-        torch.save({"smri_enc": latent, "registered_to_bold": True}, out)
+        torch.save({"smri_enc": latent}, out)
         print(f"{subject}: sMRI latent written")
 
 

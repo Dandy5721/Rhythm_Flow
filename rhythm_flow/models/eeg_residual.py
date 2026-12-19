@@ -1,4 +1,4 @@
-"""EEG residual D: a low-rank, zero-mean latent trajectory driven by the EEG tokens."""
+"""EEG residual D: a low-rank, zero-mean latent trajectory driven by the EEG tokens (Eq. 6)."""
 
 import math
 
@@ -10,7 +10,9 @@ from rhythm_flow.models.ops import temporal_center
 
 
 class EEGResidual(nn.Module):
-    def __init__(self, d_eeg, n_channels=32, spatial_rank=16, latent_shape=(10, 10, 6), direct_scale=0.1):
+    """hrf_len > 0 adds a learnable causal kernel of hrf_len tokens per mode, initialised to the identity."""
+
+    def __init__(self, d_eeg, n_channels=32, spatial_rank=16, latent_shape=(10, 10, 6), direct_scale=0.1, hrf_len=0):
         super().__init__()
         self.spatial_rank = spatial_rank
         self.direct_scale = float(direct_scale)
@@ -27,12 +29,20 @@ class EEGResidual(nn.Module):
         nn.init.xavier_normal_(self.coefficient_head.weight)
         nn.init.zeros_(self.coefficient_head.bias)
         nn.init.normal_(self.spatial_basis, std=0.02)
+        self.hrf_len = int(hrf_len)
+        if self.hrf_len > 0:
+            kernel = torch.zeros(spatial_rank, 1, self.hrf_len)
+            kernel[:, 0, -1] = 1.0  # conv1d weights are time-reversed: the last tap is lag 0
+            self.hrf = nn.Parameter(kernel)
 
     def _coefficients(self, features):
         h = F.silu(self.feature_proj(self.feature_norm(features)))
         h = h + self.temporal_mixer(h.transpose(1, 2)).transpose(1, 2)
         rate = self.coefficient_head(h)
         c = (rate - rate.mean(dim=1, keepdim=True)).cumsum(dim=1)
+        if self.hrf_len > 0:
+            x = F.pad(c.transpose(1, 2), (self.hrf_len - 1, 0))
+            c = F.conv1d(x, self.hrf.to(x.dtype), groups=self.spatial_rank).transpose(1, 2)
         return c - c.mean(dim=1, keepdim=True)
 
     def coefficients(self, features):

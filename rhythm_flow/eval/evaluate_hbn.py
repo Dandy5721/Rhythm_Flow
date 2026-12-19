@@ -1,12 +1,4 @@
-"""Benchmark evaluation on HBN.
-
-    python -m rhythm_flow.eval.evaluate_hbn --run_dir runs/hbn_seed0 --cache_dir <hbn cache> \
-        --checkpoint_rule last --output results/hbn_seed0.json
-
-temporal_gen: training subjects, later window; subject_gen: development subjects, first window;
-joint_gen: development subjects, later window. The RNG is seeded per condition. Keep --batch_size 2
-to reproduce the reported numbers, since the random phases are drawn per batch.
-"""
+"""Benchmark evaluation on HBN. Keep --batch_size 2 to reproduce the reported numbers."""
 
 import argparse
 import json
@@ -68,7 +60,7 @@ def main():
         with torch.no_grad():
             for batch in loader:
                 target = batch["fmri_enc"].to(device)
-                noise = torch.randn_like(temporal_center(target))  # not rescaled; P0 is applied by the sampler
+                noise = torch.randn_like(temporal_center(target))  # not rescaled, the sampler applies P0
                 anatomy = model.predict_anatomy(batch["smri_enc"].to(device))
                 features = model.encode_eeg(batch["eeg"].to(device))
                 prediction = generate(model, noise, features, anatomy, args.n_steps)

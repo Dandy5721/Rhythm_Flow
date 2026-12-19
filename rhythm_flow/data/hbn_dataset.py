@@ -1,8 +1,4 @@
-"""HBN latent cache (see hbn_preprocess.py) and the benchmark conditions.
-
-Each <subject_id>.pt holds eeg (128, 6000), smri_enc (32, 10, 10, 6) and the fMRI latents
-fmri_enc_0 / fmri_enc_16 (32, 16, 10, 10, 6).
-"""
+"""HBN latent cache: eeg (128, 6000), smri_enc (32, 10, 10, 6), fmri_enc_0 / fmri_enc_16 (32, 16, 10, 10, 6)."""
 
 import glob
 import hashlib
@@ -23,11 +19,7 @@ CONDITIONS = {
 
 
 def assign_split(subject_ids, split_file):
-    """subject -> train / val / test.
-
-    Accepts splits/hbn_cohort.json ({"subjects": {id: "train" | "val" | "dev"}}) or the benchmark
-    split file (val_subjects / test_subjects lists; every other subject is training).
-    """
+    """subject -> train / val / test from splits/hbn_cohort.json or the benchmark split file."""
     with open(split_file, encoding="utf-8") as f:
         split = json.load(f)
     if isinstance(split.get("subjects"), dict):
