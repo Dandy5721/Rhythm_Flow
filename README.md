@@ -26,7 +26,7 @@ University of North Carolina at Chapel Hill
 
 ## Overview
 
-RhythmFlow generates 4-D fMRI from EEG and structural MRI. A generator conditioned on both modalities is free to rely on anatomy alone, and its use of the recorded EEG is rarely measured. RhythmFlow is built so that this reliance can be measured directly on a trained model. It factorizes the fMRI latent into three additive terms with fixed roles,
+RhythmFlow generates 4-D fMRI from EEG and structural MRI. A generator that is given both can lean on the anatomy and ignore the EEG, and whether it does so is rarely measured. We wanted a model in which this can be checked on the trained network. The fMRI latent is therefore split into three additive terms, each restricted to one job,
 
 $$
 \widehat{\mathbf Z}_1 = \mathbf A(\mathbf M) + \mathbf D(\mathbf E) + \mathbf C_\theta,
@@ -40,9 +40,9 @@ $$
 | $\mathbf D(\mathbf E)$ &nbsp; EEG residual | EEG only | deterministic low-rank fluctuations driven by the VibeSync encoder |
 | $\mathbf C_\theta$ &nbsp; correction flow | neither | stochastic flow-matching correction |
 
-**VibeSync.** One oscillatory-synchronization mechanism drives both the EEG encoder and the correction flow. Oscillators on a learned electrode graph couple their phases, and a rhythm-gated spiking integrator turns them into zero-referenced EEG tokens. The encoder has only 0.08 M parameters, and its spiking units are active in 0.7% to 2.5% of unit-steps.
+**VibeSync.** The EEG encoder and the correction flow share one mechanism, oscillatory synchronization. Oscillators sit on a learned electrode graph and couple their phases. A spiking integrator, gated by that rhythm, turns them into zero-referenced EEG tokens. The encoder is small (0.08 M parameters) and sparse: its spiking units fire in 0.7% to 2.5% of unit-steps.
 
-**EEG-swap test.** Since $\mathbf D$ is the only term that sees the EEG, swapping the input EEG changes only $\mathbf D$. Under fixed noise, the test asks whether the matched EEG explains the observed fMRI better than time-shifted EEG of the same run and EEG of other subjects. A permutation test (5,000 permutations) compares the matched EEG with within-run, task-matched and window-matched nulls, with no retraining.
+**EEG-swap test.** Only $\mathbf D$ sees the EEG, so swapping the input EEG changes $\mathbf D$ and nothing else. We fix the noise, swap the EEG, and ask whether the matched EEG explains the observed fMRI better than time-shifted EEG of the same run or EEG of another subject. Significance comes from a permutation test (5,000 permutations) against within-run, task-matched and window-matched nulls. The model is not retrained for any of this.
 
 ## Results
 
@@ -59,9 +59,13 @@ $$
 | ds002338 | leave-one-subject-out | **15 / 17** |
 | ds002336 | held-out test subjects | **9 / 10** |
 
-- **The EEG reaches the decoded fMRI.** Regional BOLD decoded from the generated volumes follows the matched EEG more closely than other windows of the same run in 10 of 10 subjects of ds002336 and 16 of 17 of ds002338. NeuroBOLT, trained on the same folds, depends far less on the matched EEG.
-- **The factorization is what makes the model use EEG.** A single conditional flow with the same backbone shows no specificity on either cohort (0 of 15 subject-seed tests).
-- **It scales.** On 1,152 subjects of the Healthy Brain Network, RhythmFlow gives the highest subject-generalization RSA-ROI and the lowest voxel error of all compared generators.
+ds002336 is the smaller cohort and its evidence is weaker. The 9 of 10 is a seed average, and single seeds range from 6 to 9.
+
+The effect survives decoding. Regional BOLD decoded from the generated volumes follows the matched EEG more closely than other windows of the same run in 10 of 10 subjects of ds002336 and 16 of 17 of ds002338. NeuroBOLT, trained on the same folds, depends far less on the matched EEG.
+
+A single conditional flow with the same backbone shows none of this (0 of 15 subject-seed tests over the two cohorts), so the specificity comes from the factorization.
+
+On the Healthy Brain Network (1,152 subjects), RhythmFlow has the highest subject-generalization RSA-ROI and the lowest voxel error among the generators we compared.
 
 ## Installation
 
