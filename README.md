@@ -8,7 +8,7 @@
 
 University of North Carolina at Chapel Hill
 
-[![Paper](https://img.shields.io/badge/paper-IEEE%20TMI%20(submitted)-1f6feb)](#citation)
+[![Paper](https://img.shields.io/badge/paper-MedIA(submitted)-1f6feb)](#citation)
 [![Python](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)](#installation)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.4-ee4c2c?logo=pytorch&logoColor=white)](#installation)
 
@@ -180,7 +180,7 @@ If you find this work useful, please cite
   title  = {{RhythmFlow}: Bridging the Gap Between Functional Fluctuations and Neural Spikes
             Through Oscillatory Synchronization},
   author = {Dan, Tingting and Wu, Guorong},
-  note   = {Manuscript submitted to IEEE Transactions on Medical Imaging},
+  note   = {Manuscript submitted to Medical Image Analysis},
   year   = {2027}
 }
 ```
